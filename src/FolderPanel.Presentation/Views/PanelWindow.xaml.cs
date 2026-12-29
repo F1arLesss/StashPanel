@@ -132,48 +132,16 @@ public partial class PanelWindow : Window
 
     public void AdaptFolderPopover(int itemCount, Point anchorLocalPoint, bool animateOpen)
     {
-        const double gridVerticalPadding = 22;
-        const double tileWidth = 102;
-        const double tileHeight = 108;
-        const double minWidth = 220;
-        const double maxWidth = 440;
-        const double minHeight = 140;
-        const double maxHeight = 360;
-        const double edgeMargin = 14;
+        // Fixed centered position and 4x3 capacity (12 items) so the popover never jumps
+        // around the panel when adding or removing items. Show scrollbar strictly after 12 items.
+        PopupItemsScrollViewer.VerticalScrollBarVisibility = itemCount > 12
+            ? ScrollBarVisibility.Auto
+            : ScrollBarVisibility.Disabled;
 
-        int columns;
-        int rows;
-        if (itemCount <= 0)
+        if (itemCount <= 12)
         {
-            columns = 2;
-            rows = 1;
+            PopupItemsScrollViewer.ScrollToTop();
         }
-        else
-        {
-            columns = Math.Clamp(itemCount, 2, 4);
-            rows = (int)Math.Ceiling(itemCount / (double)columns);
-        }
-
-        var desiredWidth = Math.Clamp(columns * tileWidth + 24, minWidth, maxWidth);
-        var desiredHeight = Math.Clamp(rows * tileHeight + gridVerticalPadding, minHeight, maxHeight);
-
-        FolderPopoverHost.Width = desiredWidth;
-        FolderPopoverHost.Height = desiredHeight;
-
-        var containerWidth = RootContainer.ActualWidth > 0 ? RootContainer.ActualWidth : Width - 40;
-        var containerHeight = RootContainer.ActualHeight > 0 ? RootContainer.ActualHeight : Height - 40;
-
-        var targetLeft = anchorLocalPoint.X - (desiredWidth / 2);
-        var targetTop = anchorLocalPoint.Y + 8;
-
-        if (targetTop + desiredHeight > containerHeight - edgeMargin)
-        {
-            targetTop = anchorLocalPoint.Y - desiredHeight - 58;
-        }
-
-        var clampedLeft = Math.Clamp(targetLeft, edgeMargin, Math.Max(edgeMargin, containerWidth - desiredWidth - edgeMargin));
-        var clampedTop = Math.Clamp(targetTop, edgeMargin, Math.Max(edgeMargin, containerHeight - desiredHeight - edgeMargin));
-        FolderPopoverHost.Margin = new Thickness(clampedLeft, clampedTop, 0, 0);
 
         if (animateOpen)
         {
@@ -362,10 +330,7 @@ public partial class PanelWindow : Window
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed && e.OriginalSource is not ButtonBase)
-        {
-            DragMove();
-        }
+        // Panel is fixed and centered on screen by default; dragging is disabled.
     }
 
     private void AddButton_Click(object sender, RoutedEventArgs e)
@@ -489,7 +454,29 @@ public partial class PanelWindow : Window
             : viewModel.Items.ToList();
         item.IsDraggingSource = true;
 
-        DragGhostImage.Source = item.Icon;
+        if (item.IsGroup)
+        {
+            DragGhostImage.Visibility = Visibility.Collapsed;
+            DragGhostImage.Source = null;
+
+            DragGhostFolderCard.Source = item.Icon;
+            DragGhostFolderCard.PreviewIcons = item.PreviewIcons;
+            DragGhostFolderCard.HasPreviewIcons = item.HasPreviewIcons;
+            DragGhostFolderCard.ItemCount = item.ChildCount;
+            DragGhostFolderCard.ShowCountBadge = item.ShowChildCountBadge;
+            DragGhostFolderCard.ShadowIntensity = viewModel.ShadowIntensity;
+            DragGhostFolderCard.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            DragGhostFolderCard.Visibility = Visibility.Collapsed;
+            DragGhostFolderCard.Source = null;
+            DragGhostFolderCard.PreviewIcons = null;
+
+            DragGhostImage.Source = item.Icon;
+            DragGhostImage.Visibility = Visibility.Visible;
+        }
+
         DragGhostText.Text = item.Title;
         DragGhost.Visibility = Visibility.Visible;
         PositionDragGhost(startPos);
@@ -695,6 +682,9 @@ public partial class PanelWindow : Window
 
         DragGhost.Visibility = Visibility.Collapsed;
         DragGhostImage.Source = null;
+        DragGhostFolderCard.Visibility = Visibility.Collapsed;
+        DragGhostFolderCard.Source = null;
+        DragGhostFolderCard.PreviewIcons = null;
 
         if (Mouse.Captured == RootContainer)
         {

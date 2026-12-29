@@ -11,12 +11,12 @@
         Title="StashPanel"
         Left="{Binding Left, Mode=TwoWay}"
         Top="{Binding Top, Mode=TwoWay}"
-        Width="680"
-        Height="450"
-        MinWidth="680"
-        MaxWidth="680"
-        MinHeight="450"
-        MaxHeight="450"
+        Width="980"
+        Height="640"
+        MinWidth="980"
+        MaxWidth="980"
+        MinHeight="640"
+        MaxHeight="640"
         Opacity="{Binding Opacity, Mode=TwoWay}"
         Topmost="{Binding IsTopmost, Mode=TwoWay}"
         WindowStyle="None"
@@ -45,6 +45,7 @@
 
         <!-- Minimal understated vector icon button -->
         <Style x:Key="HeaderVectorButtonStyle" TargetType="ButtonBase">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -121,7 +122,6 @@
                 <Border Grid.Row="0"
                         Background="Transparent"
                         Padding="18,0,12,0"
-                        Cursor="SizeAll"
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -300,7 +300,7 @@
                         BorderBrush="#1AFFFFFF"
                         BorderThickness="0,1,0,1"
                         MaxHeight="225">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,12" FocusVisualStyle="{x:Null}" Focusable="False">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -397,6 +397,8 @@
                                IsHitTestVisible="False" />
 
                     <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  FocusVisualStyle="{x:Null}"
+                                  Focusable="False"
                                   Margin="0,0,0,18"
                                   Background="Transparent"
                                   MouseLeftButtonDown="EmptyArea_MouseLeftButtonDown">
@@ -471,8 +473,10 @@
                                         </Border.ContextMenu>
 
                                         <StackPanel Orientation="Vertical" HorizontalAlignment="Center" Background="{x:Null}">
-                                            <Border CornerRadius="14"
-                                                    Padding="2"
+                                            <Border CornerRadius="15"
+                                                    Padding="1"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
                                                     RenderTransformOrigin="0.5,0.5">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
@@ -572,10 +576,11 @@
                 </Grid>
 
                 <!-- Hit-test blocking overlay active only while a folder popup is open:
-                     blocks hover, Hand cursor, and clicks on ALL main panel elements without hiding them -->
+                     gently dims the background and blocks hover, Hand cursor, and clicks on main panel -->
                 <Border Grid.Row="0"
                         Grid.RowSpan="5"
-                        Background="#01000000"
+                        Background="#550E0F12"
+                        CornerRadius="{Binding CornerRadius, Converter={StaticResource DoubleToCornerRadius}}"
                         Visibility="{Binding IsPopupOpen, Converter={StaticResource BoolToVisibility}}"
                         Cursor="Arrow"
                         AllowDrop="True"
@@ -586,44 +591,53 @@
             </Grid>
         </controls:GlassPanel>
 
-        <!-- In-window frosted glass folder popover (zero separate HWND, zero DWM flicker) -->
+        <!-- In-window frosted glass folder popover (fixed position, zero jumping, zero DWM flicker) -->
         <Border x:Name="FolderPopoverHost"
                 Visibility="{Binding IsPopupOpen, Converter={StaticResource BoolToVisibility}}"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Top"
-                Width="320"
-                Height="180"
-                CornerRadius="{Binding CornerRadius, Converter={StaticResource DoubleToCornerRadius}}"
-                Background="#EC26272B"
-                BorderBrush="{DynamicResource GlassBorderStrongBrush}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Margin="0,40,0,0"
+                Width="428"
+                Height="336"
+                CornerRadius="18"
+                BorderBrush="#2EFFFFFF"
                 BorderThickness="1"
-                RenderTransformOrigin="0.5,0.2"
+                RenderTransformOrigin="0.5,0.5"
                 AllowDrop="True"
                 DragOver="FolderPopover_DragOver"
                 Drop="FolderPopover_Drop">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#F22B2C31" Offset="0" />
+                    <GradientStop Color="#F2212226" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
             <Border.Effect>
                 <DropShadowEffect Color="#000000"
-                                  BlurRadius="26"
-                                  ShadowDepth="8"
+                                  BlurRadius="32"
+                                  ShadowDepth="10"
                                   Direction="270"
-                                  Opacity="0.52" />
+                                  Opacity="0.48" />
             </Border.Effect>
             <Border.RenderTransform>
                 <ScaleTransform x:Name="FolderPopoverScale" ScaleX="1.0" ScaleY="1.0" />
             </Border.RenderTransform>
-            <Grid Margin="12,10"
+            <Grid Margin="18,14"
                   Background="#01000000"
                   MouseLeftButtonDown="EmptyArea_MouseLeftButtonDown">
                 <TextBlock Visibility="{Binding HasNoPopupItems, Converter={StaticResource BoolToVisibility}}"
                            Text="Папка пуста"
-                           FontSize="12"
+                           FontSize="12.5"
                            Foreground="{DynamicResource TextMutedBrush}"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            IsHitTestVisible="False" />
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              Margin="0,0,0,14"
+                <ScrollViewer x:Name="PopupItemsScrollViewer"
+                              VerticalScrollBarVisibility="Disabled"
+                              HorizontalScrollBarVisibility="Disabled"
+                              FocusVisualStyle="{x:Null}"
+                              Focusable="False"
                               Background="Transparent"
                               MouseLeftButtonDown="EmptyArea_MouseLeftButtonDown">
                     <ItemsControl x:Name="PopupItemsControl" ItemsSource="{Binding PopupItems}">
@@ -680,8 +694,10 @@
                                     </Border.ContextMenu>
 
                                     <StackPanel Orientation="Vertical" HorizontalAlignment="Center" Background="{x:Null}">
-                                        <Border CornerRadius="14"
-                                                Padding="2"
+                                        <Border CornerRadius="15"
+                                                Padding="1"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
                                                 RenderTransformOrigin="0.5,0.5">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -793,25 +809,42 @@
                     <ScaleTransform ScaleX="1.10" ScaleY="1.10" />
                 </Border.RenderTransform>
                 <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
-                    <Image x:Name="DragGhostImage"
-                           Width="48"
-                           Height="48"
-                           RenderOptions.BitmapScalingMode="HighQuality">
-                        <Image.Effect>
-                            <DropShadowEffect Color="#000000"
-                                              BlurRadius="16"
-                                              ShadowDepth="6"
-                                              Direction="270"
-                                              Opacity="0.45" />
-                        </Image.Effect>
-                    </Image>
+                    <Grid HorizontalAlignment="Center">
+                        <Image x:Name="DragGhostImage"
+                               Width="48"
+                               Height="48"
+                               RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Effect>
+                                <DropShadowEffect Color="#000000"
+                                                  BlurRadius="16"
+                                                  ShadowDepth="6"
+                                                  Direction="270"
+                                                  Opacity="0.45" />
+                            </Image.Effect>
+                        </Image>
+
+                        <controls:FolderCard x:Name="DragGhostFolderCard"
+                                             Visibility="Collapsed"
+                                             IsHitTestVisible="False">
+                            <controls:FolderCard.Effect>
+                                <DropShadowEffect Color="#000000"
+                                                  BlurRadius="16"
+                                                  ShadowDepth="6"
+                                                  Direction="270"
+                                                  Opacity="0.45" />
+                            </controls:FolderCard.Effect>
+                        </controls:FolderCard>
+                    </Grid>
                     <TextBlock x:Name="DragGhostText"
-                               FontSize="11.5"
+                               FontSize="12"
+                               FontWeight="Medium"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                TextTrimming="CharacterEllipsis"
-                               MaxHeight="32"
+                               LineHeight="14.5"
+                               LineStackingStrategy="BlockLineHeight"
+                               MaxHeight="29"
                                Margin="0,6,0,0" />
                 </StackPanel>
             </Border>

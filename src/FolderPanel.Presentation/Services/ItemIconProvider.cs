@@ -32,11 +32,10 @@ public sealed class ItemIconProvider
 
     private static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".txt", ".md", ".doc", ".docx", ".pdf", ".rtf", ".odt", ".ods", ".odp",
-        ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
-        ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".log",
-        ".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".scss",
-        ".cpp", ".c", ".h", ".hpp", ".java", ".kt", ".go", ".rs", ".sql", ".sh", ".bat", ".ps1"
+        ".txt", ".md", ".rtf", ".log", ".adoc", ".tex",
+        ".docx", ".doc", ".docm", ".odt", ".pdf",
+        ".csv", ".json", ".xml", ".yaml", ".ini",
+        ".html", ".css", ".epub", ".fb2"
     };
 
     private readonly ILogger<ItemIconProvider> _logger;

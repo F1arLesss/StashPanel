@@ -986,40 +986,16 @@ public sealed class QuickPanelController
 
     private static (double Left, double Top) ResolveInitialPosition(UserPreferencesModel prefs)
     {
-        if (prefs.Left.HasValue && prefs.Top.HasValue &&
-            !IsOutsideVirtualScreen(prefs.Left.Value, prefs.Top.Value, prefs.Width, prefs.Height))
-        {
-            return (prefs.Left.Value, prefs.Top.Value);
-        }
-
         var workArea = SystemParameters.WorkArea;
         var left = workArea.Left + (workArea.Width - prefs.Width) / 2;
         var top = workArea.Top + (workArea.Height - prefs.Height) / 2;
-        return (Math.Max(workArea.Left + 20, left), Math.Max(workArea.Top + 20, top));
+        return (Math.Max(workArea.Left + 16, left), Math.Max(workArea.Top + 16, top));
     }
 
     private void ClampCurrentPositionToVirtualScreen()
     {
-        if (!IsOutsideVirtualScreen(ViewModel.Left, ViewModel.Top, ViewModel.Width, ViewModel.Height))
-        {
-            return;
-        }
-
         var workArea = SystemParameters.WorkArea;
-        ViewModel.Left = Math.Max(workArea.Left + 20, workArea.Left + (workArea.Width - ViewModel.Width) / 2);
-        ViewModel.Top = Math.Max(workArea.Top + 20, workArea.Top + (workArea.Height - ViewModel.Height) / 2);
-    }
-
-    private static bool IsOutsideVirtualScreen(double left, double top, double width, double height)
-    {
-        var virtualLeft = SystemParameters.VirtualScreenLeft;
-        var virtualTop = SystemParameters.VirtualScreenTop;
-        var virtualRight = virtualLeft + SystemParameters.VirtualScreenWidth;
-        var virtualBottom = virtualTop + SystemParameters.VirtualScreenHeight;
-
-        return left + width < virtualLeft + 40
-            || left > virtualRight - 40
-            || top + height < virtualTop + 40
-            || top > virtualBottom - 40;
+        ViewModel.Left = Math.Max(workArea.Left + 16, workArea.Left + (workArea.Width - ViewModel.Width) / 2);
+        ViewModel.Top = Math.Max(workArea.Top + 16, workArea.Top + (workArea.Height - ViewModel.Height) / 2);
     }
 }

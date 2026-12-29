@@ -1,24 +1,64 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace FolderPanel.Presentation.Views;
 
 public partial class RenameItemDialog : Window
 {
+    private const string DefaultHint = "Меняется только отображаемое имя в StashPanel";
+    private readonly SolidColorBrush _normalHintBrush = new(Color.FromRgb(0x8E, 0x8E, 0x93));
+    private readonly SolidColorBrush _errorHintBrush = new(Color.FromRgb(0xFF, 0x69, 0x61));
+
     public string ItemTitle => NameTextBox.Text.Trim();
 
     public RenameItemDialog(string currentTitle)
     {
         InitializeComponent();
         NameTextBox.Text = currentTitle;
-        NameTextBox.SelectAll();
-        NameTextBox.Focus();
+
+        Loaded += (_, _) =>
+        {
+            HeaderTitleText.Text = string.IsNullOrWhiteSpace(Title) ? "Переименовать" : Title;
+            NameTextBox.SelectAll();
+            NameTextBox.Focus();
+        };
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            DialogResult = false;
+            e.Handled = true;
+        }
+    }
+
+    private void NameTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (HintText.Text != DefaultHint)
+        {
+            HintText.Text = DefaultHint;
+            HintText.Foreground = _normalHintBrush;
+        }
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(NameTextBox.Text))
         {
-            MessageBox.Show(this, "Название не может быть пустым.", "StashPanel", MessageBoxButton.OK, MessageBoxImage.Warning);
+            HintText.Text = "Название не может быть пустым";
+            HintText.Foreground = _errorHintBrush;
+            NameTextBox.Focus();
             return;
         }
 

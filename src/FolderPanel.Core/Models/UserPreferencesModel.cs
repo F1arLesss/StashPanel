@@ -7,10 +7,10 @@ public sealed class UserPreferencesModel
 {
     public const string DefaultHotkeyGesture = "Win+Alt+Space";
 
-    public const double DefaultWidth = 680;
-    public const double DefaultHeight = 450;
-    public const double MinWidth = 680;
-    public const double MinHeight = 450;
+    public const double DefaultWidth = 980;
+    public const double DefaultHeight = 640;
+    public const double MinWidth = 980;
+    public const double MinHeight = 640;
     public const double MinOpacity = 0.35;
     public const double MaxOpacity = 1.0;
     public const double MinCornerRadius = 6;
