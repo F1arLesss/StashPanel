@@ -1,0 +1,88 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Color x:Key="GraphiteBgColor">#13101B</Color>
+    <Color x:Key="GlassSurfaceColor">#CC1C1628</Color>
+    <Color x:Key="GlassSurfaceFallbackColor">#EC1A1426</Color>
+    <Color x:Key="GlassSurfaceHeaderColor">#66281E38</Color>
+    <Color x:Key="GlassCardColor">#332E2242</Color>
+    <Color x:Key="GlassCardHoverColor">#523E2F57</Color>
+    <Color x:Key="GlassPopupColor">#E61B1526</Color>
+
+    <Color x:Key="AccentVioletColor">#B583FF</Color>
+    <Color x:Key="AccentVioletHoverColor">#C8A1FF</Color>
+    <Color x:Key="AccentPinkColor">#F49AD0</Color>
+    <Color x:Key="AccentGlowColor">#44B583FF</Color>
+
+    <Color x:Key="TextPrimaryColor">#F5F1FA</Color>
+    <Color x:Key="TextSecondaryColor">#C3B8D4</Color>
+    <Color x:Key="TextMutedColor">#887B9B</Color>
+
+    <Color x:Key="GlassBorderColor">#30FFFFFF</Color>
+    <Color x:Key="GlassBorderStrongColor">#48FFFFFF</Color>
+    <Color x:Key="DangerColor">#F2647A</Color>
+
+    <SolidColorBrush x:Key="GraphiteBgBrush" Color="{StaticResource GraphiteBgColor}" />
+    <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
+    <SolidColorBrush x:Key="GlassSurfaceFallbackBrush" Color="{StaticResource GlassSurfaceFallbackColor}" />
+    <SolidColorBrush x:Key="GlassSurfaceHeaderBrush" Color="{StaticResource GlassSurfaceHeaderColor}" />
+    <SolidColorBrush x:Key="GlassCardBrush" Color="{StaticResource GlassCardColor}" />
+    <SolidColorBrush x:Key="GlassCardHoverBrush" Color="{StaticResource GlassCardHoverColor}" />
+    <SolidColorBrush x:Key="GlassPopupBrush" Color="{StaticResource GlassPopupColor}" />
+
+    <SolidColorBrush x:Key="AccentVioletBrush" Color="{StaticResource AccentVioletColor}" />
+    <SolidColorBrush x:Key="AccentVioletHoverBrush" Color="{StaticResource AccentVioletHoverColor}" />
+    <SolidColorBrush x:Key="AccentPinkBrush" Color="{StaticResource AccentPinkColor}" />
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
+
+    <SolidColorBrush x:Key="GlassBorderBrush" Color="{StaticResource GlassBorderColor}" />
+    <SolidColorBrush x:Key="GlassBorderStrongBrush" Color="{StaticResource GlassBorderStrongColor}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+
+    <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#B583FF" Offset="0" />
+        <GradientStop Color="#F49AD0" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="AccentGradientHoverBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#C7A0FF" Offset="0" />
+        <GradientStop Color="#F8B0DC" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassInnerHighlightBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#22FFFFFF" Offset="0" />
+        <GradientStop Color="#06FFFFFF" Offset="0.45" />
+        <GradientStop Color="#00FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassBorderGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#48FFFFFF" Offset="0" />
+        <GradientStop Color="#28B583FF" Offset="0.5" />
+        <GradientStop Color="#38F49AD0" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GraphiteWindowGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#14101D" Offset="0" />
+        <GradientStop Color="#1E1529" Offset="0.6" />
+        <GradientStop Color="#24172B" Offset="1" />
+    </LinearGradientBrush>
+
+    <DropShadowEffect x:Key="PanelSoftGlowEffect"
+                      Color="#B583FF"
+                      BlurRadius="18"
+                      ShadowDepth="0"
+                      Opacity="0.24" />
+
+    <DropShadowEffect x:Key="IconShadowEffect"
+                      Color="#000000"
+                      BlurRadius="10"
+                      ShadowDepth="3"
+                      Direction="270"
+                      Opacity="0.45" />
+
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+
+</ResourceDictionary>

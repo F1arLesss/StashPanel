@@ -1,0 +1,49 @@
+<UserControl x:Class="FolderPanel.Presentation.Controls.GlassCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <Border x:Name="CardBorder"
+            CornerRadius="11"
+            Background="{StaticResource GlassCardBrush}"
+            BorderBrush="{StaticResource GlassBorderBrush}"
+            BorderThickness="1"
+            Padding="{Binding CardPadding, ElementName=Root}">
+        <Border.Triggers>
+            <EventTrigger RoutedEvent="MouseEnter">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <ColorAnimation Storyboard.TargetName="CardBorder"
+                                        Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                        To="#4D32374D"
+                                        Duration="0:0:0.16" />
+                        <ColorAnimation Storyboard.TargetName="CardBorder"
+                                        Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                        To="#669B7BFF"
+                                        Duration="0:0:0.16" />
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+            <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <ColorAnimation Storyboard.TargetName="CardBorder"
+                                        Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                        To="#33262A3A"
+                                        Duration="0:0:0.18" />
+                        <ColorAnimation Storyboard.TargetName="CardBorder"
+                                        Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                        To="#2EFFFFFF"
+                                        Duration="0:0:0.18" />
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Border.Triggers>
+        <Grid>
+            <Border CornerRadius="10"
+                    Background="{StaticResource GlassInnerHighlightBrush}"
+                    IsHitTestVisible="False"
+                    Margin="-12,-10,-12,0" />
+            <ContentPresenter />
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,0 +1,94 @@
+<UserControl x:Class="FolderPanel.Presentation.Controls.SearchBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <Border x:Name="OuterBorder"
+            CornerRadius="9"
+            Background="#16FFFFFF"
+            BorderBrush="#1EFFFFFF"
+            BorderThickness="1"
+            Padding="10,0,8,0"
+            Height="32">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Style.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="BorderBrush" Value="#48FFFFFF" />
+                        <Setter Property="Background" Value="#20FFFFFF" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Path Grid.Column="0"
+                  Data="M11 4a7 7 0 1 0 4.28 12.53l4.1 4.09a1 1 0 0 0 1.41-1.41l-4.09-4.1A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"
+                  Fill="{DynamicResource TextMutedBrush}"
+                  Stretch="Uniform"
+                  Width="12.5"
+                  Height="12.5"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0" />
+
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Placeholder, ElementName=Root}"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           IsHitTestVisible="False"
+                           VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=Root}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Text, ElementName=Root}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <TextBox x:Name="InputBox"
+                         Text="{Binding Text, ElementName=Root, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         CaretBrush="{DynamicResource TextPrimaryBrush}"
+                         SelectionBrush="#44FFFFFF"
+                         FontFamily="{DynamicResource AppFontFamily}"
+                         FontSize="12.5"
+                         VerticalContentAlignment="Center"
+                         Padding="0" />
+            </Grid>
+
+            <Button Grid.Column="2"
+                    Content="×"
+                    FontSize="13"
+                    Padding="4,0"
+                    Click="ClearButton_Click">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GlassHeaderButtonStyle}">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Text, ElementName=Root}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Text, ElementName=Root}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

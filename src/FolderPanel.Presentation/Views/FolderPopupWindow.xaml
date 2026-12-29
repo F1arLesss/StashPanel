@@ -1,0 +1,220 @@
+<Window x:Class="FolderPanel.Presentation.Views.FolderPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:FolderPanel.Presentation.ViewModels"
+        xmlns:controls="clr-namespace:FolderPanel.Presentation.Controls"
+        xmlns:conv="clr-namespace:FolderPanel.Presentation.Converters"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:QuickPanelViewModel}"
+        Title="StashPanel Folder"
+        Width="340"
+        Height="180"
+        MinWidth="240"
+        MaxWidth="440"
+        MinHeight="150"
+        MaxHeight="390"
+        Opacity="{Binding Opacity}"
+        Topmost="True"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        AllowDrop="True"
+        FontFamily="{DynamicResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Auto"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseMove="Window_PreviewMouseMove"
+        PreviewMouseLeftButtonUp="Window_PreviewMouseLeftButtonUp"
+        Deactivated="Window_Deactivated">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:DoubleToCornerRadiusConverter x:Key="DoubleToCornerRadius" />
+        <conv:DoubleToUniformThicknessConverter x:Key="DoubleToThickness" />
+    </Window.Resources>
+
+    <Grid x:Name="PopupRoot" Margin="14">
+        <controls:GlassPanel x:Name="PopupGlass"
+                             CornerRadius="{Binding CornerRadius, Converter={StaticResource DoubleToCornerRadius}}"
+                             GlowIntensity="{Binding GlowIntensity}">
+            <!-- Only the folder's item grid — no header, no close button, no controls -->
+            <Grid Margin="12,10"
+                  Background="#01000000"
+                  MouseLeftButtonDown="EmptyArea_MouseLeftButtonDown">
+                <TextBlock Visibility="{Binding HasNoPopupItems, Converter={StaticResource BoolToVisibility}}"
+                           Text="Папка пуста"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False" />
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              Margin="0,0,0,16"
+                              Background="Transparent"
+                              MouseLeftButtonDown="EmptyArea_MouseLeftButtonDown">
+                    <ItemsControl ItemsSource="{Binding PopupItems}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:PanelItemViewModel}">
+                                <Border Width="92"
+                                        Padding="4,6"
+                                        Background="{x:Null}"
+                                        Margin="{Binding DataContext.ItemSpacing, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource DoubleToThickness}}"
+                                        Opacity="{Binding TileOpacity}">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{Binding DataContext.LaunchSelectedText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Command="{Binding DataContext.LaunchSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <MenuItem Header="{Binding DataContext.GroupSelectedText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Command="{Binding DataContext.GroupSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <MenuItem Header="{Binding DataContext.MoveSelectedToRootText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Command="{Binding DataContext.MoveSelectedToRootCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <MenuItem Header="{Binding DataContext.RemoveSelectedText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Command="{Binding DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <MenuItem Header="Снять выделение"
+                                                      Command="{Binding DataContext.ClearSelectionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <Separator Visibility="{Binding DataContext.HasMultiSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                            <MenuItem Header="{Binding PrimaryActionText}"
+                                                      Command="{Binding LaunchCommand}" />
+                                            <MenuItem Header="Открыть расположение"
+                                                      Command="{Binding OpenLocationCommand}"
+                                                      Visibility="{Binding IsNotGroup, Converter={StaticResource BoolToVisibility}}" />
+                                            <Separator />
+                                            <MenuItem Header="Переименовать"
+                                                      Command="{Binding RenameCommand}" />
+                                            <MenuItem Header="Изменить иконку..."
+                                                      Command="{Binding ChangeIconCommand}" />
+                                            <MenuItem Header="Сбросить иконку"
+                                                      Command="{Binding ResetIconCommand}"
+                                                      IsEnabled="{Binding HasCustomIcon}" />
+                                            <MenuItem Header="Переместить на главную"
+                                                      Command="{Binding MoveToRootCommand}"
+                                                      Visibility="{Binding CanMoveToRoot, Converter={StaticResource BoolToVisibility}}" />
+                                            <Separator />
+                                            <MenuItem Header="{Binding RemoveActionText}"
+                                                      Command="{Binding RemoveCommand}" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+
+                                    <StackPanel Orientation="Vertical" HorizontalAlignment="Center" Background="{x:Null}">
+                                        <Border CornerRadius="14"
+                                                Padding="2"
+                                                RenderTransformOrigin="0.5,0.5">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                                    <Setter Property="BorderThickness" Value="1.5" />
+                                                    <Setter Property="RenderTransform">
+                                                        <Setter.Value>
+                                                            <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="#22FFFFFF" />
+                                                            <Setter Property="BorderBrush" Value="#80FFFFFF" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsFolderDropTarget}" Value="True">
+                                                            <Setter Property="Background" Value="#24FFFFFF" />
+                                                            <Setter Property="BorderBrush" Value="#88FFFFFF" />
+                                                            <DataTrigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                         To="1.12"
+                                                                                         Duration="0:0:0.16" />
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                         To="1.12"
+                                                                                         Duration="0:0:0.16" />
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.EnterActions>
+                                                            <DataTrigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                         To="1.0"
+                                                                                         Duration="0:0:0.14" />
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                         To="1.0"
+                                                                                         Duration="0:0:0.14" />
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.ExitActions>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <controls:AppIcon Source="{Binding Icon}"
+                                                                  ShowMissingBadge="{Binding ShowMissingBadge}"
+                                                                  ShadowIntensity="{Binding DataContext.ShadowIntensity, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                  ToolTip="{Binding ToolTipText}"
+                                                                  Visibility="{Binding IsNotGroup, Converter={StaticResource BoolToVisibility}}"
+                                                                  PreviewMouseLeftButtonDown="PopupIcon_MouseDown"
+                                                                  MouseLeftButtonUp="PopupIcon_MouseUp" />
+
+                                                <controls:FolderCard Source="{Binding Icon}"
+                                                                     PreviewIcons="{Binding PreviewIcons}"
+                                                                     HasPreviewIcons="{Binding HasPreviewIcons}"
+                                                                     ItemCount="{Binding ChildCount}"
+                                                                     ShowCountBadge="{Binding ShowChildCountBadge}"
+                                                                     ShadowIntensity="{Binding DataContext.ShadowIntensity, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                     ToolTip="{Binding ToolTipText}"
+                                                                     Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}"
+                                                                     PreviewMouseLeftButtonDown="PopupIcon_MouseDown"
+                                                                     MouseLeftButtonUp="PopupIcon_MouseUp" />
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12"
+                                                   FontWeight="Medium"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   LineHeight="14.5"
+                                                   LineStackingStrategy="BlockLineHeight"
+                                                   MaxHeight="29"
+                                                   Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}"
+                           Text="{Binding SelectionHintText}"
+                           FontSize="10.5"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Bottom"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,0,-2"
+                           IsHitTestVisible="False" />
+            </Grid>
+        </controls:GlassPanel>
+    </Grid>
+</Window>
