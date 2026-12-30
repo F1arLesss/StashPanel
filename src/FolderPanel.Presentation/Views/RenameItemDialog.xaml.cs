@@ -7,15 +7,19 @@ namespace FolderPanel.Presentation.Views;
 
 public partial class RenameItemDialog : Window
 {
-    private const string DefaultHint = "Меняется только отображаемое имя в StashPanel";
+    private readonly string _defaultHint;
     private readonly SolidColorBrush _normalHintBrush = new(Color.FromRgb(0x8E, 0x8E, 0x93));
     private readonly SolidColorBrush _errorHintBrush = new(Color.FromRgb(0xFF, 0x69, 0x61));
 
     public string ItemTitle => NameTextBox.Text.Trim();
 
-    public RenameItemDialog(string currentTitle)
+    public RenameItemDialog(string currentTitle, string? hintText = null)
     {
         InitializeComponent();
+        _defaultHint = string.IsNullOrWhiteSpace(hintText)
+            ? "Меняется только отображаемое имя в StashPanel"
+            : hintText;
+        HintText.Text = _defaultHint;
         NameTextBox.Text = currentTitle;
 
         Loaded += (_, _) =>
@@ -45,9 +49,9 @@ public partial class RenameItemDialog : Window
 
     private void NameTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (HintText.Text != DefaultHint)
+        if (HintText.Text != _defaultHint)
         {
-            HintText.Text = DefaultHint;
+            HintText.Text = _defaultHint;
             HintText.Foreground = _normalHintBrush;
         }
     }

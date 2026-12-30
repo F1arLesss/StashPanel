@@ -149,8 +149,8 @@
 
     <Border Margin="14"
             CornerRadius="16"
-            Background="#EE232428"
-            BorderBrush="#2CFFFFFF"
+            Background="{DynamicResource GlassPopupBrush}"
+            BorderBrush="{DynamicResource GlassBorderStrongBrush}"
             BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="#000000"

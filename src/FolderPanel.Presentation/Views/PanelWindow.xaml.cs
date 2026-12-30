@@ -34,6 +34,15 @@ public partial class PanelWindow : Window
     private PanelItemViewModel? _folderTargetItem;
     private bool _folderCreateReady;
     private bool _isDragging;
+    private bool _isSettlingAnimation;
+    private bool _tiltLoopAttached;
+    private Point _targetDragPos;
+    private Point _lastRenderPos;
+    private DateTime _lastRenderTimeUtc;
+    private DateTime _lastReflowUtc;
+    private double _smoothedVelocityX;
+    private double _currentTiltAngle;
+    private bool _popupRecededForDragExit;
 
     public PanelWindow(QuickPanelViewModel viewModel)
     {
@@ -45,7 +54,7 @@ public partial class PanelWindow : Window
 
         RootContainer.LostMouseCapture += (_, _) =>
         {
-            if (_isDragging)
+            if (_isDragging && !_isSettlingAnimation)
             {
                 CancelActiveDrag();
             }
@@ -274,6 +283,11 @@ public partial class PanelWindow : Window
 
     private void EmptyArea_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            return;
+        }
+
         if (DataContext is QuickPanelViewModel { HasSelection: true } viewModel)
         {
             // Ignore clicks that originated on an icon (those mark Handled on ItemIcon_MouseLeftButtonUp).
@@ -333,6 +347,66 @@ public partial class PanelWindow : Window
         // Panel is fixed and centered on screen by default; dragging is disabled.
     }
 
+    private Rect GetFolderPopoverRectInRoot()
+    {
+        var popupTopLeft = FolderPopoverHost.TranslatePoint(new Point(0, 0), RootContainer);
+        return new Rect(popupTopLeft, new Size(FolderPopoverHost.ActualWidth, FolderPopoverHost.ActualHeight));
+    }
+
+    private void AnimateFolderPopoverState(double targetScale, double targetOpacity, int durationMs)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        FolderPopoverHost.BeginAnimation(OpacityProperty, new DoubleAnimation(FolderPopoverHost.Opacity, targetOpacity, duration) { EasingFunction = ease });
+        FolderPopoverScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(FolderPopoverScale.ScaleX, targetScale, duration) { EasingFunction = ease });
+        FolderPopoverScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(FolderPopoverScale.ScaleY, targetScale, duration) { EasingFunction = ease });
+    }
+
+    private void RestoreFolderPopoverVisual()
+    {
+        if (_popupRecededForDragExit)
+        {
+            _popupRecededForDragExit = false;
+            AnimateFolderPopoverState(1.0, 1.0, 140);
+        }
+    }
+
+    private void AnimateMainItemPopIn(Guid itemId)
+    {
+        if (DataContext is not QuickPanelViewModel viewModel)
+        {
+            return;
+        }
+
+        var mainIc = FindMainItemsControl(GlassSurface, viewModel.FilteredItems);
+        if (mainIc is null)
+        {
+            return;
+        }
+
+        mainIc.UpdateLayout();
+        var item = viewModel.Items.FirstOrDefault(x => x.Id == itemId);
+        if (item is null)
+        {
+            return;
+        }
+
+        var idx = mainIc.Items.IndexOf(item);
+        if (idx < 0 || mainIc.ItemContainerGenerator.ContainerFromIndex(idx) is not FrameworkElement container)
+        {
+            return;
+        }
+
+        var scale = new ScaleTransform(0.72, 0.72);
+        container.RenderTransformOrigin = new Point(0.5, 0.5);
+        container.RenderTransform = scale;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(210);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.72, 1.0, duration) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.72, 1.0, duration) { EasingFunction = ease });
+        container.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease });
+    }
+
     private void AddButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button button && button.ContextMenu is not null)
@@ -370,9 +444,15 @@ public partial class PanelWindow : Window
                 return;
             }
 
+            // Never start dragging while selecting (Ctrl held or any items currently selected).
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ||
+                DataContext is QuickPanelViewModel { HasSelection: true })
+            {
+                return;
+            }
+
             var diff = currentPos - _pressPoint.Value;
-            if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+            if (Math.Abs(diff.X) < 10 && Math.Abs(diff.Y) < 10)
             {
                 return;
             }
@@ -478,16 +558,211 @@ public partial class PanelWindow : Window
         }
 
         DragGhostText.Text = item.Title;
+        DragGhost.Opacity = 1.0;
         DragGhost.Visibility = Visibility.Visible;
+        _targetDragPos = startPos;
+        _lastRenderPos = startPos;
+        _lastRenderTimeUtc = DateTime.UtcNow;
+        _lastReflowUtc = DateTime.MinValue;
+        _smoothedVelocityX = 0;
+        _currentTiltAngle = 0;
+        DragGhostRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        DragGhostRotate.Angle = 0;
+        DragGhostTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        DragGhostTranslate.BeginAnimation(TranslateTransform.YProperty, null);
         PositionDragGhost(startPos);
+        AttachTiltLoop();
+
+        // Lift animation: smooth scale-up and deeper shadow on pickup.
+        var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, 1.12, TimeSpan.FromMilliseconds(130)) { EasingFunction = easeOut });
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 1.12, TimeSpan.FromMilliseconds(130)) { EasingFunction = easeOut });
+        DragGhostShadow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, new DoubleAnimation(0.24, 0.50, TimeSpan.FromMilliseconds(130)) { EasingFunction = easeOut });
+        DragGhostShadow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty, new DoubleAnimation(10, 20, TimeSpan.FromMilliseconds(130)) { EasingFunction = easeOut });
 
         Mouse.Capture(RootContainer, CaptureMode.SubTree);
     }
 
     private void PositionDragGhost(Point pos)
     {
-        Canvas.SetLeft(DragGhost, pos.X - (DragGhost.Width / 2));
-        Canvas.SetTop(DragGhost, pos.Y - 28);
+        _targetDragPos = pos;
+        DragGhostTranslate.X = pos.X - (DragGhost.Width / 2);
+        DragGhostTranslate.Y = pos.Y - 28;
+    }
+
+    private void AttachTiltLoop()
+    {
+        if (!_tiltLoopAttached)
+        {
+            _tiltLoopAttached = true;
+            CompositionTarget.Rendering += OnDragTiltRendering;
+        }
+    }
+
+    private void DetachTiltLoop()
+    {
+        if (_tiltLoopAttached)
+        {
+            _tiltLoopAttached = false;
+            CompositionTarget.Rendering -= OnDragTiltRendering;
+        }
+    }
+
+    private void OnDragTiltRendering(object? sender, EventArgs e)
+    {
+        if (!_isDragging || _isSettlingAnimation)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var dt = Math.Clamp((now - _lastRenderTimeUtc).TotalSeconds, 0.004, 0.05);
+        _lastRenderTimeUtc = now;
+
+        var rawVelocityX = (_targetDragPos.X - _lastRenderPos.X) / dt;
+        _lastRenderPos = _targetDragPos;
+
+        // Low-pass filter mouse velocity and apply frame-rate-independent spring damping.
+        var velLerp = 1.0 - Math.Exp(-14.0 * dt);
+        _smoothedVelocityX += (rawVelocityX - _smoothedVelocityX) * velLerp;
+
+        var targetAngle = Math.Clamp(_smoothedVelocityX * 0.011, -12.0, 12.0);
+        var angleLerp = 1.0 - Math.Exp(-16.0 * dt);
+        _currentTiltAngle += (targetAngle - _currentTiltAngle) * angleLerp;
+
+        if (Math.Abs(_currentTiltAngle) < 0.04 && Math.Abs(targetAngle) < 0.04)
+        {
+            _currentTiltAngle = 0;
+        }
+
+        DragGhostRotate.Angle = _currentTiltAngle;
+    }
+
+    private async Task AnimateMoveWithReflowAsync(ItemsControl? itemsControl, Func<Task> moveAction)
+    {
+        if (itemsControl is null)
+        {
+            await moveAction();
+            return;
+        }
+
+        var oldVisualPositions = SnapshotVisualPositions(itemsControl);
+        await moveAction();
+        ApplyReflowAnimations(itemsControl, oldVisualPositions);
+    }
+
+    private Dictionary<PanelItemViewModel, Point> SnapshotVisualPositions(ItemsControl itemsControl)
+    {
+        var oldVisualPositions = new Dictionary<PanelItemViewModel, Point>();
+        for (var i = 0; i < itemsControl.Items.Count; i++)
+        {
+            if (itemsControl.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement container &&
+                itemsControl.Items[i] is PanelItemViewModel item)
+            {
+                oldVisualPositions[item] = container.TranslatePoint(new Point(0, 0), RootContainer);
+            }
+        }
+
+        return oldVisualPositions;
+    }
+
+    private void ApplyReflowAnimations(ItemsControl itemsControl, Dictionary<PanelItemViewModel, Point> oldVisualPositions)
+    {
+        itemsControl.UpdateLayout();
+
+        var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+        for (var i = 0; i < itemsControl.Items.Count; i++)
+        {
+            if (itemsControl.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container ||
+                itemsControl.Items[i] is not PanelItemViewModel item ||
+                item == _draggingItem ||
+                !oldVisualPositions.TryGetValue(item, out var oldVisualPos))
+            {
+                continue;
+            }
+
+            if (container.RenderTransform is not TranslateTransform translate)
+            {
+                translate = new TranslateTransform();
+                container.RenderTransform = translate;
+            }
+
+            // Compute logical layout position by subtracting the currently active transform offset.
+            var currentVisualPos = container.TranslatePoint(new Point(0, 0), RootContainer);
+            var layoutPos = new Point(currentVisualPos.X - translate.X, currentVisualPos.Y - translate.Y);
+
+            var dx = oldVisualPos.X - layoutPos.X;
+            var dy = oldVisualPos.Y - layoutPos.Y;
+            if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1)
+            {
+                continue;
+            }
+
+            translate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(dx, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = easeOut });
+            translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(dy, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = easeOut });
+        }
+    }
+
+    private void AnimateMoveWithReflow(ItemsControl? itemsControl, Action moveAction)
+    {
+        if (itemsControl is null)
+        {
+            moveAction();
+            return;
+        }
+
+        var oldVisualPositions = SnapshotVisualPositions(itemsControl);
+        moveAction();
+        _lastReflowUtc = DateTime.UtcNow;
+        ApplyReflowAnimations(itemsControl, oldVisualPositions);
+    }
+
+    private Task AnimateGhostToTargetAsync(Point targetTopLeft, double targetScale, double targetOpacity, int durationMs, bool easeIn)
+    {
+        var tcs = new TaskCompletionSource();
+        IEasingFunction ease = easeIn
+            ? new CubicEase { EasingMode = EasingMode.EaseIn }
+            : new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+
+        var xAnim = new DoubleAnimation(DragGhostTranslate.X, targetTopLeft.X, duration) { EasingFunction = ease };
+        var yAnim = new DoubleAnimation(DragGhostTranslate.Y, targetTopLeft.Y, duration) { EasingFunction = ease };
+        var scaleXAnim = new DoubleAnimation(DragGhostScale.ScaleX, targetScale, duration) { EasingFunction = ease };
+        var scaleYAnim = new DoubleAnimation(DragGhostScale.ScaleY, targetScale, duration) { EasingFunction = ease };
+        var rotateAnim = new DoubleAnimation(DragGhostRotate.Angle, 0, duration) { EasingFunction = ease };
+        var opacityAnim = new DoubleAnimation(DragGhost.Opacity, targetOpacity, duration) { EasingFunction = ease };
+
+        xAnim.Completed += (_, _) => tcs.TrySetResult();
+
+        DragGhostTranslate.BeginAnimation(TranslateTransform.XProperty, xAnim);
+        DragGhostTranslate.BeginAnimation(TranslateTransform.YProperty, yAnim);
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYAnim);
+        DragGhostRotate.BeginAnimation(RotateTransform.AngleProperty, rotateAnim);
+        DragGhost.BeginAnimation(OpacityProperty, opacityAnim);
+
+        return tcs.Task;
+    }
+
+    private Point? GetItemGhostTopLeft(PanelItemViewModel item, bool inPopup)
+    {
+        var itemsControl = inPopup
+            ? PopupItemsControl
+            : (DataContext is QuickPanelViewModel vm ? FindMainItemsControl(GlassSurface, vm.FilteredItems) : null);
+
+        if (itemsControl is null)
+        {
+            return null;
+        }
+
+        var idx = itemsControl.Items.IndexOf(item);
+        if (idx < 0 || itemsControl.ItemContainerGenerator.ContainerFromIndex(idx) is not FrameworkElement container)
+        {
+            return null;
+        }
+
+        var slotTopLeft = container.TranslatePoint(new Point(0, 0), RootContainer);
+        return new Point(slotTopLeft.X + (container.ActualWidth - DragGhost.Width) / 2, slotTopLeft.Y + 6);
     }
 
     private void UpdateInternalDrag(Point pos)
@@ -499,8 +774,22 @@ public partial class PanelWindow : Window
             return;
         }
 
+        var canReflow = (DateTime.UtcNow - _lastReflowUtc).TotalMilliseconds >= 95;
+
         if (_draggingFromPopup)
         {
+            var insidePopup = GetFolderPopoverRectInRoot().Contains(pos);
+            if (!insidePopup && !_popupRecededForDragExit)
+            {
+                _popupRecededForDragExit = true;
+                AnimateFolderPopoverState(0.955, 0.68, 130);
+            }
+            else if (insidePopup && _popupRecededForDragExit)
+            {
+                _popupRecededForDragExit = false;
+                AnimateFolderPopoverState(1.0, 1.0, 130);
+            }
+
             var hoveredPopupItem = HitTestPopupItemSlot(pos);
             if (hoveredPopupItem is null || hoveredPopupItem == _draggingItem)
             {
@@ -515,16 +804,21 @@ public partial class PanelWindow : Window
             }
 
             ClearFolderTarget();
+            if (!canReflow)
+            {
+                return;
+            }
+
             var pOld = viewModel.PopupItems.IndexOf(_draggingItem);
             var pNew = viewModel.PopupItems.IndexOf(hoveredPopupItem);
             if (pOld >= 0 && pNew >= 0 && pOld != pNew)
             {
-                viewModel.PopupItems.Move(pOld, pNew);
+                AnimateMoveWithReflow(PopupItemsControl, () => viewModel.PopupItems.Move(pOld, pNew));
             }
             return;
         }
 
-        var (hoveredItem, isOverIcon) = HitTestItemSlot(pos);
+        var (hoveredItem, _) = HitTestItemSlot(pos);
 
         if (hoveredItem is null || hoveredItem == _draggingItem)
         {
@@ -532,7 +826,7 @@ public partial class PanelWindow : Window
             return;
         }
 
-        // Case 1: Dragging over an existing folder — highlight immediately to move into it on drop.
+        // Dragging over an existing folder — highlight immediately to move into it on drop.
         // Never swap the folder away while the user is dragging an item onto it.
         if (hoveredItem.IsGroup && !_draggingItem.IsGroup)
         {
@@ -540,102 +834,142 @@ public partial class PanelWindow : Window
             return;
         }
 
-        // Case 2: Dragging onto another regular item:
-        // - Hold for 550 ms over its icon/area -> create a new folder containing both items!
-        // - Quick drag/release before 550 ms -> reorder smoothly!
-        if (!hoveredItem.IsGroup && !_draggingItem.IsGroup && isOverIcon)
+        // Dragging over any other item -> smooth live reorder reflow (with cooldown hysteresis).
+        ClearFolderTarget();
+        if (!canReflow)
         {
-            SetFolderTarget(hoveredItem, startTimer: true, readyImmediately: false);
             return;
         }
-
-        // Case 3: Dragging onto edges/between items -> live reorder reflow!
-        ClearFolderTarget();
 
         var oldIndex = viewModel.Items.IndexOf(_draggingItem);
         var newIndex = viewModel.Items.IndexOf(hoveredItem);
         if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
         {
-            viewModel.Items.Move(oldIndex, newIndex);
+            var mainIc = FindMainItemsControl(GlassSurface, viewModel.FilteredItems);
+            AnimateMoveWithReflow(mainIc, () => viewModel.Items.Move(oldIndex, newIndex));
         }
     }
 
     private async Task CompleteInternalDragAsync(Point releasePos)
     {
+        if (_isSettlingAnimation)
+        {
+            return;
+        }
+
         var dragged = _draggingItem;
         var fromPopup = _draggingFromPopup;
         var target = _folderTargetItem;
         var folderReady = _folderCreateReady;
         var originalOrder = _originalOrder;
 
-        ResetDragState();
+        _isSettlingAnimation = true;
+        DetachTiltLoop();
+        RestoreFolderPopoverVisual();
+        _folderHoverTimer.Stop();
+        if (Mouse.Captured == RootContainer)
+        {
+            Mouse.Capture(null);
+        }
 
         if (dragged is null || DataContext is not QuickPanelViewModel viewModel)
         {
+            _isSettlingAnimation = false;
+            ResetDragState();
             return;
         }
 
-        if (fromPopup)
+        try
         {
-            var popupTopLeft = FolderPopoverHost.TranslatePoint(new Point(0, 0), RootContainer);
-            var popupRect = new Rect(popupTopLeft, new Size(FolderPopoverHost.ActualWidth, FolderPopoverHost.ActualHeight));
-
-            if (!popupRect.Contains(releasePos))
+            if (fromPopup)
             {
-                await viewModel.MoveItemToFolderAsync(dragged.Id, targetFolderId: null);
+                var popupTopLeft = FolderPopoverHost.TranslatePoint(new Point(0, 0), RootContainer);
+                var popupRect = new Rect(popupTopLeft, new Size(FolderPopoverHost.ActualWidth, FolderPopoverHost.ActualHeight));
+
+                if (!popupRect.Contains(releasePos))
+                {
+                    // Folder stays open; fade ghost out, smoothly slide remaining folder items, and pop item onto main panel.
+                    RestoreFolderPopoverVisual();
+                    await AnimateGhostToTargetAsync(new Point(releasePos.X - (DragGhost.Width / 2), releasePos.Y - 28), 0.88, 0.0, 125, easeIn: true);
+                    ResetDragState();
+                    await AnimateMoveWithReflowAsync(PopupItemsControl, () => viewModel.MoveItemToFolderAsync(dragged.Id, targetFolderId: null));
+                    AnimateMainItemPopIn(dragged.Id);
+                    return;
+                }
+
+                if (target is not null && target.IsGroup && target != dragged && folderReady)
+                {
+                    var folderDest = GetItemGhostTopLeft(target, inPopup: true);
+                    if (folderDest.HasValue)
+                    {
+                        await AnimateGhostToTargetAsync(folderDest.Value, 0.22, 0.0, 150, easeIn: true);
+                    }
+
+                    ResetDragState();
+                    await AnimateMoveWithReflowAsync(PopupItemsControl, () => viewModel.MoveItemToFolderAsync(dragged.Id, target.Id));
+                    return;
+                }
+
+                var settlePopupDest = GetItemGhostTopLeft(dragged, inPopup: true);
+                if (settlePopupDest.HasValue)
+                {
+                    await AnimateGhostToTargetAsync(settlePopupDest.Value, 1.0, 1.0, 155, easeIn: false);
+                }
+
+                ResetDragState();
+
+                if (originalOrder is not null)
+                {
+                    var pOld = originalOrder.IndexOf(dragged);
+                    var pNew = viewModel.PopupItems.IndexOf(dragged);
+                    if (pOld >= 0 && pNew >= 0 && pOld != pNew)
+                    {
+                        await viewModel.ReorderItemAsync(dragged.Id, originalOrder[pNew].Id);
+                    }
+                }
                 return;
             }
 
-            if (target is not null && target.IsGroup && target != dragged && folderReady)
+            // Drop onto an existing folder -> suck-into-folder animation + smooth neighbor reflow!
+            if (target is not null && target.IsGroup && folderReady)
             {
-                await viewModel.MoveItemToFolderAsync(dragged.Id, target.Id);
+                var folderDest = GetItemGhostTopLeft(target, inPopup: false);
+                if (folderDest.HasValue)
+                {
+                    await AnimateGhostToTargetAsync(folderDest.Value, 0.22, 0.0, 150, easeIn: true);
+                }
+
+                ResetDragState();
+                var mainIc = FindMainItemsControl(GlassSurface, viewModel.FilteredItems);
+                await AnimateMoveWithReflowAsync(mainIc, () => viewModel.MoveItemToFolderAsync(dragged.Id, target.Id));
                 return;
             }
 
+            // Settle smoothly into final slot before persisting.
+            var settleDest = GetItemGhostTopLeft(dragged, inPopup: false);
+            if (settleDest.HasValue)
+            {
+                await AnimateGhostToTargetAsync(settleDest.Value, 1.0, 1.0, 160, easeIn: false);
+            }
+
+            ResetDragState();
+
+            // Persist the live-reordered slot if it changed from the original index.
             if (originalOrder is not null)
             {
-                var pOld = originalOrder.IndexOf(dragged);
-                var pNew = viewModel.PopupItems.IndexOf(dragged);
-                if (pOld >= 0 && pNew >= 0 && pOld != pNew)
+                var oldIndex = originalOrder.IndexOf(dragged);
+                var newIndex = viewModel.Items.IndexOf(dragged);
+
+                if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
                 {
-                    await viewModel.ReorderItemAsync(dragged.Id, originalOrder[pNew].Id);
+                    var neighborTarget = originalOrder[newIndex];
+                    await viewModel.ReorderItemAsync(dragged.Id, neighborTarget.Id);
                 }
             }
-            return;
         }
-
-        // Drop onto an existing folder -> move inside that folder.
-        if (target is not null && target.IsGroup && folderReady)
+        finally
         {
-            await viewModel.MoveItemToFolderAsync(dragged.Id, target.Id);
-            return;
-        }
-
-        // Held over another regular item for the dwell delay -> create a new folder containing both items.
-        if (target is not null && !target.IsGroup && !dragged.IsGroup && folderReady)
-        {
-            await viewModel.CreateFolderFromItemsAsync(dragged.Id, target.Id);
-            return;
-        }
-
-        // Quick release over another item (before dwell timer fired) -> swap/reorder to that item's slot.
-        if (target is not null && target != dragged && !folderReady)
-        {
-            await viewModel.ReorderItemAsync(dragged.Id, target.Id);
-            return;
-        }
-
-        // Otherwise persist the live-reordered slot if it changed from the original index.
-        if (originalOrder is not null)
-        {
-            var oldIndex = originalOrder.IndexOf(dragged);
-            var newIndex = viewModel.Items.IndexOf(dragged);
-
-            if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
-            {
-                var neighborTarget = originalOrder[newIndex];
-                await viewModel.ReorderItemAsync(dragged.Id, neighborTarget.Id);
-            }
+            _isSettlingAnimation = false;
         }
     }
 
@@ -658,6 +992,8 @@ public partial class PanelWindow : Window
 
     private void ResetDragState()
     {
+        DetachTiltLoop();
+        RestoreFolderPopoverVisual();
         _folderHoverTimer.Stop();
         _folderCreateReady = false;
 
@@ -679,6 +1015,21 @@ public partial class PanelWindow : Window
         _pressedItem = null;
         _pressedInPopup = false;
         _originalOrder = null;
+        _smoothedVelocityX = 0;
+        _currentTiltAngle = 0;
+
+        DragGhostTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        DragGhostTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        DragGhost.BeginAnimation(OpacityProperty, null);
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        DragGhostScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        DragGhostRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        DragGhost.Opacity = 1.0;
+        DragGhostScale.ScaleX = 1.0;
+        DragGhostScale.ScaleY = 1.0;
+        DragGhostRotate.Angle = 0;
+        DragGhostTranslate.X = 0;
+        DragGhostTranslate.Y = 0;
 
         DragGhost.Visibility = Visibility.Collapsed;
         DragGhostImage.Source = null;
@@ -692,6 +1043,17 @@ public partial class PanelWindow : Window
         }
     }
 
+    private Rect GetLogicalSlotRect(FrameworkElement container)
+    {
+        var visualTopLeft = container.TranslatePoint(new Point(0, 0), RootContainer);
+        if (container.RenderTransform is TranslateTransform translate)
+        {
+            visualTopLeft = new Point(visualTopLeft.X - translate.X, visualTopLeft.Y - translate.Y);
+        }
+
+        return new Rect(visualTopLeft, new Size(container.ActualWidth, container.ActualHeight));
+    }
+
     private PanelItemViewModel? HitTestPopupItemSlot(Point rootPos)
     {
         for (var i = 0; i < PopupItemsControl.Items.Count; i++)
@@ -702,9 +1064,7 @@ public partial class PanelWindow : Window
                 continue;
             }
 
-            var topLeft = container.TranslatePoint(new Point(0, 0), RootContainer);
-            var rect = new Rect(topLeft, new Size(container.ActualWidth, container.ActualHeight));
-            if (rect.Contains(rootPos))
+            if (GetLogicalSlotRect(container).Contains(rootPos))
             {
                 return item;
             }
@@ -779,8 +1139,7 @@ public partial class PanelWindow : Window
                 continue;
             }
 
-            var topLeft = container.TranslatePoint(new Point(0, 0), RootContainer);
-            var rect = new Rect(topLeft, new Size(container.ActualWidth, container.ActualHeight));
+            var rect = GetLogicalSlotRect(container);
 
             if (!rect.Contains(rootPos))
             {

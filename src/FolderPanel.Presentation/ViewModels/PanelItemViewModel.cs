@@ -51,7 +51,10 @@ public sealed partial class PanelItemViewModel : ObservableObject
     [ObservableProperty]
     private ImageSource? _icon;
 
-    public IReadOnlyList<ImageSource> PreviewIcons { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPreviewIcons))]
+    private IReadOnlyList<ImageSource> _previewIcons;
+
     public bool HasPreviewIcons => IsGroup && PreviewIcons.Count > 0;
     public bool HasCustomIcon => !string.IsNullOrWhiteSpace(CustomIconPath);
     public bool ShowMissingBadge => !IsGroup && !PathExists;
@@ -112,7 +115,7 @@ public sealed partial class PanelItemViewModel : ObservableObject
         _pathExists = pathExists;
         _childCount = childCount;
         _icon = icon;
-        PreviewIcons = previewIcons ?? [];
+        _previewIcons = previewIcons ?? [];
 
         LaunchCommand = new RelayCommand(() => launchAction(this));
         RenameCommand = new AsyncRelayCommand(() => renameAction(this));

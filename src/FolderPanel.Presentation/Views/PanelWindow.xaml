@@ -489,6 +489,10 @@
                                                             </Setter.Value>
                                                         </Setter>
                                                         <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDraggingSource}" Value="True">
+                                                                <Setter Property="Background" Value="#14FFFFFF" />
+                                                                <Setter Property="BorderBrush" Value="#3EFFFFFF" />
+                                                            </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                 <Setter Property="Background" Value="#22FFFFFF" />
                                                                 <Setter Property="BorderBrush" Value="#80FFFFFF" />
@@ -591,7 +595,7 @@
             </Grid>
         </controls:GlassPanel>
 
-        <!-- In-window frosted glass folder popover (fixed position, zero jumping, zero DWM flicker) -->
+        <!-- In-window frosted glass folder popover (fixed position, dynamic theme, zero DWM flicker) -->
         <Border x:Name="FolderPopoverHost"
                 Visibility="{Binding IsPopupOpen, Converter={StaticResource BoolToVisibility}}"
                 HorizontalAlignment="Center"
@@ -600,18 +604,13 @@
                 Width="428"
                 Height="336"
                 CornerRadius="18"
-                BorderBrush="#2EFFFFFF"
+                Background="{DynamicResource GlassPopupBrush}"
+                BorderBrush="{DynamicResource GlassBorderStrongBrush}"
                 BorderThickness="1"
                 RenderTransformOrigin="0.5,0.5"
                 AllowDrop="True"
                 DragOver="FolderPopover_DragOver"
                 Drop="FolderPopover_Drop">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#F22B2C31" Offset="0" />
-                    <GradientStop Color="#F2212226" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
             <Border.Effect>
                 <DropShadowEffect Color="#000000"
                                   BlurRadius="32"
@@ -710,6 +709,10 @@
                                                         </Setter.Value>
                                                     </Setter>
                                                     <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDraggingSource}" Value="True">
+                                                            <Setter Property="Background" Value="#14FFFFFF" />
+                                                            <Setter Property="BorderBrush" Value="#3EFFFFFF" />
+                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                             <Setter Property="Background" Value="#22FFFFFF" />
                                                             <Setter Property="BorderBrush" Value="#80FFFFFF" />
@@ -803,37 +806,35 @@
             <Border x:Name="DragGhost"
                     Visibility="Collapsed"
                     Width="92"
+                    Canvas.Left="0"
+                    Canvas.Top="0"
                     IsHitTestVisible="False"
                     RenderTransformOrigin="0.5,0.4">
                 <Border.RenderTransform>
-                    <ScaleTransform ScaleX="1.10" ScaleY="1.10" />
+                    <TransformGroup>
+                        <ScaleTransform x:Name="DragGhostScale" ScaleX="1.0" ScaleY="1.0" />
+                        <RotateTransform x:Name="DragGhostRotate" Angle="0" />
+                        <TranslateTransform x:Name="DragGhostTranslate" X="0" Y="0" />
+                    </TransformGroup>
                 </Border.RenderTransform>
                 <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
                     <Grid HorizontalAlignment="Center">
+                        <Grid.Effect>
+                            <DropShadowEffect x:Name="DragGhostShadow"
+                                              Color="#000000"
+                                              BlurRadius="10"
+                                              ShadowDepth="3"
+                                              Direction="270"
+                                              Opacity="0.25" />
+                        </Grid.Effect>
                         <Image x:Name="DragGhostImage"
                                Width="48"
                                Height="48"
-                               RenderOptions.BitmapScalingMode="HighQuality">
-                            <Image.Effect>
-                                <DropShadowEffect Color="#000000"
-                                                  BlurRadius="16"
-                                                  ShadowDepth="6"
-                                                  Direction="270"
-                                                  Opacity="0.45" />
-                            </Image.Effect>
-                        </Image>
+                               RenderOptions.BitmapScalingMode="HighQuality" />
 
                         <controls:FolderCard x:Name="DragGhostFolderCard"
                                              Visibility="Collapsed"
-                                             IsHitTestVisible="False">
-                            <controls:FolderCard.Effect>
-                                <DropShadowEffect Color="#000000"
-                                                  BlurRadius="16"
-                                                  ShadowDepth="6"
-                                                  Direction="270"
-                                                  Opacity="0.45" />
-                            </controls:FolderCard.Effect>
-                        </controls:FolderCard>
+                                             IsHitTestVisible="False" />
                     </Grid>
                     <TextBlock x:Name="DragGhostText"
                                FontSize="12"

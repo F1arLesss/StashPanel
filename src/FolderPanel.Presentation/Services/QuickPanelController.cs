@@ -480,16 +480,15 @@ public sealed class QuickPanelController
         if (added.Count > 0)
         {
             RefreshItemsView();
-            RefreshPopupItemsView();
             _window?.AdaptFolderPopover(ViewModel.PopupItems.Count, _lastAnchorPoint, animateOpen: false);
         }
     }
 
     private void RefreshPopupItemsView()
     {
-        ViewModel.PopupItems.Clear();
         if (!_popupCurrentFolderId.HasValue)
         {
+            ViewModel.PopupItems.Clear();
             return;
         }
 
@@ -503,10 +502,7 @@ public sealed class QuickPanelController
         ViewModel.PopupFolderTitle = chain[^1].Title;
         ViewModel.IsPopupInsideSubfolder = _popupRootFolderId.HasValue && _popupCurrentFolderId != _popupRootFolderId;
 
-        foreach (var itemModel in _itemService.GetItems(_popupCurrentFolderId))
-        {
-            ViewModel.PopupItems.Add(CreateItemViewModel(itemModel));
-        }
+        SyncItemCollection(ViewModel.PopupItems, _itemService.GetItems(_popupCurrentFolderId));
     }
 
     private void PopupNavigateUp()
@@ -535,18 +531,105 @@ public sealed class QuickPanelController
         ViewModel.Breadcrumbs.Clear();
         ViewModel.CurrentFolderId = null;
 
-        ViewModel.Items.Clear();
-        foreach (var itemModel in _itemService.GetItems(parentFolderId: null))
-        {
-            ViewModel.Items.Add(CreateItemViewModel(itemModel));
-        }
-
-        ViewModel.FilteredItems.Refresh();
+        SyncItemCollection(ViewModel.Items, _itemService.GetItems(parentFolderId: null));
 
         if (ViewModel.IsPopupOpen && _popupCurrentFolderId.HasValue)
         {
             RefreshPopupItemsView();
         }
+    }
+
+    private void SyncItemCollection(
+        System.Collections.ObjectModel.ObservableCollection<PanelItemViewModel> target,
+        IReadOnlyList<PanelItemModel> models)
+    {
+        var desiredIds = new HashSet<Guid>(models.Select(m => m.Id));
+
+        // 1. Remove items no longer present in this container.
+        for (var i = target.Count - 1; i >= 0; i--)
+        {
+            if (!desiredIds.Contains(target[i].Id))
+            {
+                target.RemoveAt(i);
+            }
+        }
+
+        // 2. Insert new items, move reordered items, and update metadata in place
+        //    without destroying existing WPF containers (eliminates full-panel flicker).
+        var byId = target.ToDictionary(vm => vm.Id);
+        for (var i = 0; i < models.Count; i++)
+        {
+            var model = models[i];
+            if (byId.TryGetValue(model.Id, out var existing))
+            {
+                UpdateItemViewModelInPlace(existing, model);
+                var currentIndex = target.IndexOf(existing);
+                if (currentIndex != i && currentIndex >= 0)
+                {
+                    target.Move(currentIndex, i);
+                }
+            }
+            else
+            {
+                var created = CreateItemViewModel(model);
+                target.Insert(Math.Min(i, target.Count), created);
+                byId[model.Id] = created;
+            }
+        }
+    }
+
+    private void UpdateItemViewModelInPlace(PanelItemViewModel vm, PanelItemModel model)
+    {
+        if (vm.Title != model.Title)
+        {
+            vm.Title = model.Title;
+        }
+
+        var iconChanged = !string.Equals(vm.CustomIconPath, model.CustomIconPath, StringComparison.OrdinalIgnoreCase);
+        if (iconChanged)
+        {
+            vm.CustomIconPath = model.CustomIconPath;
+            vm.Icon = _iconProvider.GetIcon(model.SourcePath, model.CustomIconPath, vm.IsGroup);
+        }
+
+        if (vm.IsGroup)
+        {
+            var childCount = _itemService.GetChildCount(model.Id);
+            var previewIcons = BuildPreviewIcons(model.Id, childCount);
+            vm.ChildCount = childCount;
+            if (!vm.PreviewIcons.SequenceEqual(previewIcons))
+            {
+                vm.PreviewIcons = previewIcons;
+            }
+        }
+        else
+        {
+            vm.PathExists = _itemService.CheckExists(model.SourcePath);
+        }
+    }
+
+    private List<System.Windows.Media.ImageSource> BuildPreviewIcons(Guid folderId, int childCount)
+    {
+        var previewIcons = new List<System.Windows.Media.ImageSource>();
+        if (childCount <= 0)
+        {
+            return previewIcons;
+        }
+
+        foreach (var child in _itemService.GetItems(folderId).Take(9))
+        {
+            var childIcon = _iconProvider.GetIcon(
+                child.SourcePath,
+                child.CustomIconPath,
+                child.Type == PanelItemType.Group);
+
+            if (childIcon is not null)
+            {
+                previewIcons.Add(childIcon);
+            }
+        }
+
+        return previewIcons;
     }
 
     private void RefreshItemStatuses()
@@ -709,7 +792,25 @@ public sealed class QuickPanelController
         }
     }
 
-    private Task MoveItemToRootAsync(PanelItemViewModel item) => MoveItemToFolderAsync(item.Id, null);
+    private List<Guid> GetMultiSelectedIdsForAction(PanelItemViewModel clickedItem)
+    {
+        if (!clickedItem.IsSelected)
+        {
+            return [];
+        }
+
+        var source = ViewModel.IsPopupOpen ? ViewModel.PopupItems : ViewModel.Items;
+        var selected = source.Where(x => x.IsSelected).Select(x => x.Id).ToList();
+        return selected.Count > 1 ? selected : [];
+    }
+
+    private Task MoveItemToRootAsync(PanelItemViewModel item)
+    {
+        var multiIds = GetMultiSelectedIdsForAction(item);
+        return multiIds.Count > 1
+            ? MoveSelectedItemsToRootAsync(multiIds)
+            : MoveItemToFolderAsync(item.Id, null);
+    }
 
     private async Task ReorderItemAsync(Guid draggedItemId, Guid targetItemId)
     {
@@ -821,6 +922,13 @@ public sealed class QuickPanelController
 
     private void LaunchOrOpenItem(PanelItemViewModel item)
     {
+        var multiIds = GetMultiSelectedIdsForAction(item);
+        if (multiIds.Count > 1)
+        {
+            _ = LaunchSelectedItemsAsync(multiIds);
+            return;
+        }
+
         if (item.IsGroup)
         {
             if (ViewModel.IsPopupOpen && _popupCurrentFolderId.HasValue && item.ParentFolderId == _popupCurrentFolderId)
@@ -879,6 +987,83 @@ public sealed class QuickPanelController
 
     private async Task RenameItemAsync(PanelItemViewModel item)
     {
+        var source = ViewModel.IsPopupOpen ? ViewModel.PopupItems : ViewModel.Items;
+        var selectedItems = item.IsSelected
+            ? source.Where(x => x.IsSelected).ToList()
+            : [];
+
+        if (selectedItems.Count > 1)
+        {
+            await WithDeactivateSuppressedAsync(async () =>
+            {
+                var dialog = new RenameItemDialog(
+                    item.Title,
+                    "Одно имя — всем, или разные через , либо ; по порядку")
+                {
+                    Title = $"Переименовать ({selectedItems.Count})",
+                    Owner = _window
+                };
+
+                if (dialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var raw = dialog.ItemTitle;
+                var parts = raw
+                    .Split([',', ';'], StringSplitOptions.TrimEntries)
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .ToList();
+
+                if (parts.Count == 0)
+                {
+                    return;
+                }
+
+                var anyGroupRenamed = false;
+                if (parts.Count == 1)
+                {
+                    var sharedTitle = parts[0];
+                    foreach (var selected in selectedItems)
+                    {
+                        if (await _itemService.RenameItemAsync(selected.Id, sharedTitle))
+                        {
+                            selected.Title = sharedTitle;
+                            if (selected.IsGroup)
+                            {
+                                anyGroupRenamed = true;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    var count = Math.Min(parts.Count, selectedItems.Count);
+                    for (var i = 0; i < count; i++)
+                    {
+                        var selected = selectedItems[i];
+                        var nextTitle = parts[i];
+                        if (await _itemService.RenameItemAsync(selected.Id, nextTitle))
+                        {
+                            selected.Title = nextTitle;
+                            if (selected.IsGroup)
+                            {
+                                anyGroupRenamed = true;
+                            }
+                        }
+                    }
+                }
+
+                if (anyGroupRenamed)
+                {
+                    RefreshItemsView();
+                }
+
+                ViewModel.ClearSelection();
+            });
+            return;
+        }
+
         await WithDeactivateSuppressedAsync(async () =>
         {
             var dialog = new RenameItemDialog(item.Title)
@@ -936,6 +1121,13 @@ public sealed class QuickPanelController
 
     private async Task RemoveItemOrFolderAsync(PanelItemViewModel item)
     {
+        var multiIds = GetMultiSelectedIdsForAction(item);
+        if (multiIds.Count > 1)
+        {
+            await RemoveSelectedItemsAsync(multiIds);
+            return;
+        }
+
         if (!item.IsGroup)
         {
             if (await _itemService.RemoveItemAsync(item.Id))

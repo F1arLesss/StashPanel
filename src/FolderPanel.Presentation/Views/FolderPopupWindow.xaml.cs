@@ -189,6 +189,11 @@ public partial class FolderPopupWindow : Window
 
     private void EmptyArea_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            return;
+        }
+
         if (DataContext is QuickPanelViewModel { HasSelection: true } viewModel)
         {
             if (e.OriginalSource is FrameworkElement { DataContext: PanelItemViewModel })
